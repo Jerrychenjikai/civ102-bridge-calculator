@@ -23,7 +23,7 @@ class Rectangle:
         self.width: float = range_len(self.ranges[self.longer_axis])
         
         # places where board is touched on longer axis
-        self.touches: list[float] = []
+        self.touches: list[tuple[float, float]] = []
 
     def update_ranges(self, x_range: tuple[float, float], y_range: tuple[float, float]):
         # assume all lines either vertical or horizontal
@@ -76,20 +76,20 @@ class Rectangle:
         lower_bound = self.lower_bound() if self.longer_axis == 1 else self.left_bound()
         upper_bound = self.upper_bound() if self.longer_axis == 1 else self.right_bound()
 
-        if not eq(self.touches[0], lower_bound):
-            min_compression_limit = min(min_compression_limit, buckling_formula(0.425, abs(self.touches[0] - lower_bound)))
+        if not eq(self.touches[0][0], lower_bound):
+            min_compression_limit = min(min_compression_limit, buckling_formula(0.425, abs(self.touches[0][0] - lower_bound)))
 
-        if not eq(self.touches[-1], upper_bound):
-            min_compression_limit = min(min_compression_limit, buckling_formula(0.425, abs(self.touches[-1] - upper_bound)))
+        if not eq(self.touches[-1][1], upper_bound):
+            min_compression_limit = min(min_compression_limit, buckling_formula(0.425, abs(self.touches[-1][1] - upper_bound)))
 
         for i in range(len(self.touches)-1):
-            if eq(self.touches[i], self.touches[i+1]):
+            if eq(self.touches[i][1], self.touches[i+1][0]):
                 continue
 
             if self.longer_axis == 0:
-                min_compression_limit = min(min_compression_limit, buckling_formula(4, abs(self.touches[i] - self.touches[i+1])))
-            elif max(self.touches[i], self.touches[i+1]) > y_bar:
-                min_compression_limit = min(min_compression_limit, buckling_formula(6, abs(max(self.touches[i], y_bar) - max(self.touches[i+1], y_bar))))
+                min_compression_limit = min(min_compression_limit, buckling_formula(4, abs(self.touches[i][1] - self.touches[i+1][0])))
+            elif max(self.touches[i][1], self.touches[i+1][0]) > y_bar:
+                min_compression_limit = min(min_compression_limit, buckling_formula(6, abs(max(self.touches[i][1], y_bar) - max(self.touches[i+1][0], y_bar))))
             # if hotizontal then constant pressure, hence use k = 4
             # if vertical then linearly varying pressure, hence use k = 6
             # professor did not give formula for linearly varying pressure on boards with 3 restrained sides, hence neglect those. (what about T beams?)
@@ -161,9 +161,10 @@ class CrossSection:
             for j in self.matboards:
                 if i == j:
                     continue
-                touched, pos, _ = i.is_touch(j)
+                touched, pos, touch_length = i.is_touch(j)
+                touch_range = [pos - touch_length/2, pos + touch_length/2]
                 if touched:
-                    i.touches.append(pos)
+                    i.touches.append(touch_range)
 
     def solve(self):
         if len(self.matboards) == 0:

@@ -146,6 +146,12 @@ def print_simulation_results():
     print(f" y_bar: {cs.y_bar:.4f} mm")
     print(f" I: {cs.I:.4f} mm^4")
     print(f" Total Area: {cs.total_area:.4f} mm^2")
+    q_y_bar = cs.Q_at_height(cs.y_bar)
+    print(f" Q at y_bar ({cs.y_bar:.4f} mm): {q_y_bar:.4f} mm^3")
+    
+    for idx, y_h in enumerate(cs.horizontal_glue_joints):
+        q_glue = cs.Q_at_height(y_h)
+        print(f" Q at Glue Joint (y={y_h} mm): {q_glue:.4f} mm^3")
     print()
 
     print("Internal Force & Curvature Extremes")

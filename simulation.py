@@ -16,13 +16,20 @@ y_bar_shear: Diagram = Diagram(beam.simulation_list)
 moment_constraints: list[float] = [] # moment constraints from local buckling of boards
 
 train_len = 960
-lightest_train_weight = 0.1 # kN
+lightest_train_weight = 0.1333 # kN
 
 def generate_load(lightest_freight_weight: float):
     loads = []
-    freight_weights = [lightest_freight_weight * 1.39 * 1.1, 
+
+    # base case
+    freight_weights = [lightest_freight_weight,
                        lightest_freight_weight,
-                       lightest_freight_weight * 1.1]
+                       lightest_freight_weight]
+
+    # case 2
+    '''freight_weights = [lightest_freight_weight * 1.39 * 1.1, 
+                       lightest_freight_weight,
+                       lightest_freight_weight * 1.1]'''
 
     # assume locomotive at start, lightest in middle, heavier at end
     length = 0
@@ -133,6 +140,77 @@ def annotate_point(ax, point: tuple[float, float], label: str, is_max: bool, das
                 ha='center', fontsize=8,
                 bbox=dict(boxstyle="round,pad=0.2", fc="yellow", alpha=0.6))
 
+def print_simulation_results():
+    cs = beam.cross_section
+    print("Cross Section Properties")
+    print(f" y_bar: {cs.y_bar:.4f} mm")
+    print(f" I: {cs.I:.4f} mm^4")
+    print(f" Total Area: {cs.total_area:.4f} mm^2")
+    print()
+
+    print("Internal Force & Curvature Extremes")
+    v_max_x, v_max_val = shear_max.get_max_point()
+    v_min_x, v_min_val = shear_min.get_min_point()
+    m_max_x, m_max_val = moment.get_max_point()
+    m_min_x, m_min_val = moment.get_min_point()
+    phi_min_x, phi_min_val = phi.get_min_point()
+
+    print(f" Max Shear Force: {v_max_val:.4f} kN at x = {v_max_x:.1f} mm")
+    print(f" Min Shear Force: {v_min_val:.4f} kN at x = {v_min_x:.1f} mm")
+    print(f" Max Bending Moment: {m_max_val:.4f} Nm at x = {m_max_x:.1f} mm")
+    print(f" Min Bending Moment: {m_min_val:.4f} Nm at x = {m_min_x:.1f} mm")
+    print(f" Min Curvature Phi: {phi_min_val:.6e} at x = {phi_min_x:.1f} mm")
+    print()
+
+    print("Stresses & Factors of Safety (FOS)")
+    fos_list = []
+
+    top_min_x, top_min_val = top_tensile.get_min_point()
+    fos_top_comp = abs(COMPRESSION_LIMIT / top_min_val) if top_min_val != 0 else float('inf')
+    fos_list.append(("Top Flange Compression Failure", fos_top_comp))
+    print(f" Top Flange Max Compression: {top_min_val:.4f} MPa at x = {top_min_x:.1f} mm | Limit: {COMPRESSION_LIMIT} MPa | FOS: {fos_top_comp:.4f}")
+
+    bot_max_x, bot_max_val = bottom_tensile.get_max_point()
+    fos_bot_tens = abs(TENSION_LIMIT / bot_max_val) if bot_max_val != 0 else float('inf')
+    fos_list.append(("Bottom Flange Tension Failure", fos_bot_tens))
+    print(f" Bottom Flange Max Tension: {bot_max_val:.4f} MPa at x = {bot_max_x:.1f} mm | Limit: {TENSION_LIMIT} MPa | FOS: {fos_bot_tens:.4f}")
+
+    yb_max_x, yb_max_val = y_bar_shear.get_max_point()
+    yb_min_x, yb_min_val = y_bar_shear.get_min_point()
+    yb_peak = max(abs(yb_max_val), abs(yb_min_val))
+    yb_peak_x = yb_max_x if abs(yb_max_val) >= abs(yb_min_val) else yb_min_x
+    fos_yb_shear = abs(MATBOARD_SHEAR_LIMIT / yb_peak) if yb_peak != 0 else float('inf')
+    fos_list.append(("Matboard Shear Failure at Neutral Axis", fos_yb_shear))
+    print(f" Neutral Axis Max Shear Stress: {yb_peak:.4f} MPa at x = {yb_peak_x:.1f} mm | Limit: {MATBOARD_SHEAR_LIMIT} MPa | FOS: {fos_yb_shear:.4f}")
+
+    for idx, g_diag in enumerate(glue_shears):
+        y_h = cs.horizontal_glue_joints[idx]
+        g_max_x, g_max_val = g_diag.get_max_point()
+        g_min_x, g_min_val = g_diag.get_min_point()
+        g_peak = max(abs(g_max_val), abs(g_min_val))
+        g_peak_x = g_max_x if abs(g_max_val) >= abs(g_min_val) else g_min_x
+        fos_glue = abs(GLUE_SHEAR_LIMIT / g_peak) if g_peak != 0 else float('inf')
+        fos_list.append((f"Glue Shear Failure (Joint at y={y_h} mm)", fos_glue))
+        print(f" Glue Joint (y={y_h} mm) Max Shear Stress: {g_peak:.4f} MPa at x = {g_peak_x:.1f} mm | Limit: {GLUE_SHEAR_LIMIT} MPa | FOS: {fos_glue:.4f}")
+
+    for idx, limit in enumerate(moment_constraints):
+        fos_buck = abs(limit / m_min_val) if m_min_val != 0 else float('inf')
+        fos_list.append((f"Local Buckling Limit {idx+1}", fos_buck))
+        print(f" Local Buckling Moment Limit {idx+1}: {limit:.4f} Nm | Min Moment: {m_min_val:.4f} Nm | FOS: {fos_buck:.4f}")
+
+    print()
+    print("Summary & Governing Failure Mode")
+    gov_mode, min_fos = min(fos_list, key=lambda item: item[1])
+    print(f" Governing Failure Mode: {gov_mode}")
+    print(f" Minimum FOS: {min_fos:.4f}")
+
+    total_base_load = lightest_train_weight * 3
+    pred_fail_load = total_base_load * min_fos
+    print(f" Base Train Load: {total_base_load:.4f} kN ({total_base_load * 1000:.2f} N)")
+    print(f" Predicted Failure Load: {pred_fail_load:.4f} kN ({pred_fail_load * 1000:.2f} N)")
+    print()
+
+
 def parse_command(command: str):
     global shear_max, shear_min, moment, phi, top_tensile, bottom_tensile
     global glue_shears, y_bar_shear, moment_constraints
@@ -183,24 +261,22 @@ def parse_command(command: str):
 
         run_train()
 
-        # 窗口 1: 内力与曲率响应图
+        print_simulation_results()
+
         fig1, axs = plt.subplots(4, 1, figsize=(9, 10), sharex=True)
 
-        # 1. 正向最大剪力图 (标注最大值)
         axs[0].plot(shear_max.x_values, shear_max.y_values, label="Max Shear Force (kN)", color="tab:blue")
         annotate_point(axs[0], shear_max.get_max_point(), "Max Shear", is_max=True)
         axs[0].set_ylabel("Max Shear (kN)")
         axs[0].grid(True)
         axs[0].legend()
 
-        # 2. 负向最小剪力图 (标注最小值)
         axs[1].plot(shear_min.x_values, shear_min.y_values, label="Min Shear Force (kN)", color="tab:cyan")
         annotate_point(axs[1], shear_min.get_min_point(), "Min Shear", is_max=False)
         axs[1].set_ylabel("Min Shear (kN)")
         axs[1].grid(True)
         axs[1].legend()
 
-        # 3. 弯矩图 (先过滤正值 constraint，再取绝对值最小的绘制与计算 FOS)
         axs[2].plot(moment.x_values, moment.y_values, label="Bending Moment (Nm)", color="tab:orange")
         valid_moment_limits = [i for i in moment_constraints if i <= 0]
         min_moment_limit = min(valid_moment_limits, key=abs) if valid_moment_limits else None
@@ -213,7 +289,6 @@ def parse_command(command: str):
         axs[2].grid(True)
         axs[2].legend()
 
-        # 4. 曲率图 (标注最小值)
         axs[3].plot(phi.x_values, phi.y_values, label="Curvature Phi", color="tab:green")
         annotate_point(axs[3], phi.get_min_point(), "Min Phi", is_max=False)
         axs[3].set_xlabel("Position x (mm)")
@@ -224,19 +299,15 @@ def parse_command(command: str):
         fig1.suptitle("Beam Simulation Results - Internal Forces")
         fig1.tight_layout()
 
-        # 窗口 2: 材料拉压、Glue Joint 剪应力及 Matboard 中性轴剪应力对比图
         fig2, (ax2_1, ax2_2, ax2_3) = plt.subplots(3, 1, figsize=(9, 11), sharex=True)
 
-        # 1. 顶/底拉压应力包络线及极限 (标注 Tensile Max, Compressive Min 及 FOS)
         ax2_1.plot(top_tensile.x_values, top_tensile.y_values, label="Top Tensile Force", color="tab:purple", linewidth=1.5)
         ax2_1.plot(bottom_tensile.x_values, bottom_tensile.y_values, label="Bottom Tensile Force", color="tab:red", linewidth=1.5)
 
         ax2_1.axhline(y=TENSION_LIMIT, color='red', linestyle='--', linewidth=1.5, label=f"Tension Limit ({TENSION_LIMIT} MPa)")
         ax2_1.axhline(y=COMPRESSION_LIMIT, color='blue', linestyle='--', linewidth=1.5, label=f"Compression Limit ({COMPRESSION_LIMIT} MPa)")
 
-        # Top 曲线极值点
         annotate_point(ax2_1, top_tensile.get_min_point(), "Top Comp Min", is_max=False, dashed_limit=COMPRESSION_LIMIT)
-        # Bottom 曲线极值点
         annotate_point(ax2_1, bottom_tensile.get_max_point(), "Bottom Tensile Max", is_max=True, dashed_limit=TENSION_LIMIT)
 
         ax2_1.set_ylabel("Tensile Force / Stress")
@@ -244,7 +315,6 @@ def parse_command(command: str):
         ax2_1.grid(True)
         ax2_1.legend(loc="upper right")
 
-        # 2. 各 Glue Tab 剪应力曲线及极限 (标注 Max, Min 及 FOS)
         ax2_2.axhline(y=GLUE_SHEAR_LIMIT, color='darkred', linestyle='--', linewidth=1.5, label=f"Glue Shear Limit ({GLUE_SHEAR_LIMIT} MPa)")
         ax2_2.axhline(y=-GLUE_SHEAR_LIMIT, color='darkred', linestyle='--', linewidth=1.5)
 
@@ -259,7 +329,6 @@ def parse_command(command: str):
         ax2_2.grid(True)
         ax2_2.legend(loc="upper right")
 
-        # 3. 中性轴处 Matboard 剪应力包络线及极限 (标注 Max, Min 及 FOS)
         ax2_3.plot(y_bar_shear.x_values, y_bar_shear.y_values, label="Matboard Shear at y_bar", color="tab:olive", linewidth=1.5)
         ax2_3.axhline(y=MATBOARD_SHEAR_LIMIT, color='brown', linestyle='--', linewidth=1.5, label=f"Matboard Shear Limit ({MATBOARD_SHEAR_LIMIT} MPa)")
         ax2_3.axhline(y=-MATBOARD_SHEAR_LIMIT, color='brown', linestyle='--', linewidth=1.5)
@@ -275,7 +344,6 @@ def parse_command(command: str):
 
         fig2.tight_layout()
 
-        # 同时显示两个窗口
         plt.show()
 
     else:

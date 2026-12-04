@@ -5,6 +5,7 @@ from constants import *
 
 beam = Beam(BRIDGE_LENGTH, ELASTIC_MODULUS)
 
+# these are all the values calculated
 shear_max = Diagram(beam.simulation_list)
 shear_min = Diagram(beam.simulation_list)
 moment = Diagram(beam.simulation_list)
@@ -19,6 +20,7 @@ train_len = 960
 lightest_train_weight = 0.1333 # kN
 
 def generate_load(lightest_freight_weight: float):
+    # this function generates lists of forces to simulate train load
     loads = []
 
     # base case
@@ -44,10 +46,12 @@ def generate_load(lightest_freight_weight: float):
     return loads
 
 def move_loads(pos: float, loads: list[Force]):
+    # this function moves all loads forward slightly to simulate train moving
     for i in loads:
         i.pos += pos
 
 def elementwise_max(a: list[float], b: list[float]):
+    # this function keeps the maximum value of each element in two lists
     if len(a) == 0:
         return b[:]
     if len(b) == 0:
@@ -57,6 +61,7 @@ def elementwise_max(a: list[float], b: list[float]):
     return [max(x, y) for x, y in zip(a, b)]
 
 def elementwise_min(a: list[float], b: list[float]):
+    # this function keeps the minimum value of each element in two lists
     if len(a) == 0:
         return b[:]
     if len(b) == 0:
@@ -66,6 +71,7 @@ def elementwise_min(a: list[float], b: list[float]):
     return [min(x, y) for x, y in zip(a, b)]
 
 def max_abs_list(a: list[float], b: list[float]):
+    # this function keeps value with highest abs of each element in two lists
     if len(a) == 0:
         return b[:]
     if len(b) == 0:
@@ -82,12 +88,13 @@ def max_abs_list(a: list[float], b: list[float]):
     return ans
 
 def run_train():
+    # this function moves the train across the bridge and keeps the max value of all calculated values
     global beam
     global shear_max, shear_min, phi, moment, train_len, top_tensile, bottom_tensile
     global glue_shears, y_bar_shear, moment_constraints
     global lightest_train_weight
 
-    loads = generate_load(lightest_train_weight) # lightest train weighs 100N
+    loads = generate_load(lightest_train_weight)
 
     glue_shears = []
     for i in beam.cross_section.horizontal_glue_joints:
@@ -117,6 +124,7 @@ def run_train():
     moment_constraints = []
     beam.cross_section.solve_touch()
     for i in beam.cross_section.matboards:
+        # local buckling limit is represented as a moment limit so that all limits could be plotted together
         stress_limit = i.calculate_buckle_strength(beam.cross_section.y_bar)
         # stress = my/i
         # most compressed side is at the top
@@ -126,7 +134,7 @@ def run_train():
             moment_constraints.append(m_limit)
 
 def annotate_point(ax, point: tuple[float, float], label: str, is_max: bool, dashed_limit: float = None):
-    """辅助标注函数：标出点位坐标，若提供虚线极限则显示 Factor of Safety"""
+    # this function annotates the extrema of a graph with its corresponding FOS
     x, y = point
     color = 'red' if is_max else 'green'
     text = f"{label}: ({x:.1f}, {y:.2f})"
@@ -141,6 +149,8 @@ def annotate_point(ax, point: tuple[float, float], label: str, is_max: bool, das
                 bbox=dict(boxstyle="round,pad=0.2", fc="yellow", alpha=0.6))
 
 def print_simulation_results():
+    # this function prints all calculated data
+
     cs = beam.cross_section
     print("Cross Section Properties")
     print(f" y_bar: {cs.y_bar:.4f} mm")
@@ -218,6 +228,7 @@ def print_simulation_results():
 
 
 def parse_command(command: str):
+    # this function parses the command from the user and calls corresponding functions
     global shear_max, shear_min, moment, phi, top_tensile, bottom_tensile
     global glue_shears, y_bar_shear, moment_constraints
     global lightest_train_weight
@@ -356,6 +367,7 @@ def parse_command(command: str):
         print("Unknown command, type 'help' for help")
 
 while True:
+    # repeatedly get command from user
     try:
         user_input = input("> ")
         parse_command(user_input)

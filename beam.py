@@ -50,6 +50,7 @@ class Beam:
         self.clear()
 
     def clear(self):
+        # this function clears all calculated values
         self.shear: Diagram = Diagram(self.simulation_list)
         self.moment: Diagram = Diagram(self.simulation_list) #counterclockwise positive
         self.phi: Diagram = Diagram(self.simulation_list)
@@ -129,11 +130,15 @@ class Beam:
 
         # 3. draw phi diagram
         # assume constant Cross Section throughout
+
+        # phi = M/EI
         y_values = [m / (self.E * self.cross_section.I) for m in self.moment.y_values]
 
         self.phi.update_y_values(y_values)
 
         # 4. draw top tensile diagram
+
+        # sigma = My/I
         y_values = [m * (self.cross_section.upper_y - self.cross_section.y_bar) / self.cross_section.I * 1000 for m in self.moment.y_values]
 
         self.top_tensile.update_y_values(y_values)
@@ -149,6 +154,8 @@ class Beam:
             width = self.cross_section.glue_width_at_height(y)
             Q = self.cross_section.Q_at_height(y)
             I = self.cross_section.I
+
+            # tau = VQ/Ib
             y_values = [V * Q / I /width * 1000 for V in self.shear.y_values] # multiply by 1000 to align with unit convention
 
             self.glue_shears[i].update_y_values(y_values)
@@ -158,6 +165,8 @@ class Beam:
         Q = self.cross_section.Q_at_height(y)
         I = self.cross_section.I
         width = self.cross_section.glue_width_at_height(y)
+
+        # tau = VQ/Ib
         y_values = [V * Q / I /width * 1000 for V in self.shear.y_values]
 
         self.y_bar_shear.update_y_values(y_values)

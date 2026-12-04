@@ -15,6 +15,8 @@ class Rectangle:
         self.update_ranges(x_range, y_range)
 
     def update_data(self):
+        # this function updates all calculated values
+
         # 0 means x axis, 1 means y axis
         self.longer_axis: bool = 0 if range_len(self.ranges[0]) > range_len(self.ranges[1]) else 1
         self.shorter_axis: bool = 1 - self.longer_axis
@@ -23,6 +25,7 @@ class Rectangle:
         self.width: float = range_len(self.ranges[self.longer_axis])
         
         # places where board is touched on longer axis
+        # each touch is represented by a tuple, the coordinate range of the touch
         self.touches: list[tuple[float, float]] = []
 
     def update_ranges(self, x_range: tuple[float, float], y_range: tuple[float, float]):
@@ -32,8 +35,15 @@ class Rectangle:
         self.update_data()
 
     
-    def is_touch(self, rect: Rectangle) -> tuple[bool, float, float]: # touched, pos of touch, length of touch
-        # checks if the two rectangles share a side
+    def is_touch(self, rect: Rectangle) -> tuple[bool, float, float]: # returns: touched, pos of touch, length of touch
+        # this function checks if two rectangles touch 
+        # and returns the position and length of touch
+        # position is coordinate along the longer axis of the rectangle
+
+        # for two rectangles to touch, 
+        # they have to each have one side coincide
+        # and the two sides on the other direction has to overlap
+
         if (eq(self.left_bound(), rect.right_bound()) \
             or eq(self.right_bound(), rect.left_bound())) \
             and (self.upper_bound() > rect.lower_bound() \
@@ -70,19 +80,22 @@ class Rectangle:
         min_compression_limit = float('inf')
 
         if len(self.touches) == 0:
-            #manipulation of Euler's formula for stress
+            # if a board has no touches, assume it will undergo Euler buckling
+            # Pcrit = pi^2 * E / 12 * (t/L)^2
             return (PI**2)*E*(self.thickness**2)/(BRIDGE_LENGTH**2)/12
 
         lower_bound = self.lower_bound() if self.longer_axis == 1 else self.left_bound()
         upper_bound = self.upper_bound() if self.longer_axis == 1 else self.right_bound()
 
         if not eq(self.touches[0][0], lower_bound):
+            # if the board is not touched on one end, then this is case 2 local buckling (3 restrained sides)
             min_compression_limit = min(min_compression_limit, buckling_formula(0.425, abs(self.touches[0][0] - lower_bound)))
 
         if not eq(self.touches[-1][1], upper_bound):
             min_compression_limit = min(min_compression_limit, buckling_formula(0.425, abs(self.touches[-1][1] - upper_bound)))
 
         for i in range(len(self.touches)-1):
+            # for all sections between two touches, this is case 1 buckling (4 restrained sides)
             if eq(self.touches[i][1], self.touches[i+1][0]):
                 continue
 
@@ -124,6 +137,7 @@ class Rectangle:
         return within(self.ranges[1][0], self.ranges[1][1], y)
 
     def cross_height(self, y: float) -> bool:
+        # see if the height goes through the rectangle (instead of just touching its side)
         return self.at_height(y) and not eq(self.ranges[1][0], y) and not eq(self.ranges[1][1], y)
 
 class CrossSection:
@@ -132,6 +146,7 @@ class CrossSection:
         self.clear()
 
     def clear(self):
+        # clear the calculated values
         self.resolved: bool = False
 
         self.I: float = -1
@@ -142,7 +157,7 @@ class CrossSection:
 
     def clear_rect(self):
         self.matboards: list[Rectangle] = []
-        self.horizontal_glue_joints: list[float] = []
+        self.horizontal_glue_joints: list[float] = [] # this records all height as which glue tabs exist
 
         self.clear()
 
@@ -164,6 +179,7 @@ class CrossSection:
                 touched, pos, touch_length = i.is_touch(j)
                 touch_range = [pos - touch_length/2, pos + touch_length/2]
                 if touched:
+                    # record touch in the rectangle
                     i.touches.append(touch_range)
 
     def solve(self):
@@ -215,6 +231,7 @@ class CrossSection:
 
         for i in up:
             for j in down:
+                # only counts as width of glue if there is a matboard above AND below
                 _, _, length = i.is_touch(j)
                 ans += length
 

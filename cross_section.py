@@ -35,7 +35,7 @@ class Rectangle:
         self.update_data()
 
     
-    def is_touch(self, rect: Rectangle) -> tuple[bool, float, float]: # returns: touched, pos of touch, length of touch
+    def is_touch(self, rect: Rectangle) -> tuple[bool, float, tuple[float, float]]: # returns: touched, pos of touch, length of touch
         # this function checks if two rectangles touch 
         # and returns the position and length of touch
         # position is coordinate along the longer axis of the rectangle
@@ -44,31 +44,29 @@ class Rectangle:
         # they have to each have one side coincide
         # and the two sides on the other direction has to overlap
 
-        if (eq(self.left_bound(), rect.right_bound()) \
-            or eq(self.right_bound(), rect.left_bound())) \
-            and (self.upper_bound() > rect.lower_bound() \
-                 and self.lower_bound() < rect.upper_bound()):
+        up = min(self.upper_bound(), rect.upper_bound())
+        down = max(self.lower_bound(), rect.lower_bound())
+        right = min(self.right_bound(), rect.right_bound())
+        left = max(self.left_bound(), rect.left_bound())
+
+        touch_length = (right - left, up - down)
+
+        if eq(left, right) and up > down:
 
             POI = [0,0]
             POI[0] = self.left_bound() if eq(self.left_bound(), rect.right_bound()) else self.right_bound()
-            up = min(self.upper_bound(), rect.upper_bound())
-            down = max(self.lower_bound(), rect.lower_bound())
+            
             POI[1] = (up + down)/2
 
-            return True, POI[self.longer_axis], (up - down)
+            return True, POI[self.longer_axis], touch_length
 
-        if (eq(self.upper_bound(), rect.lower_bound()) \
-            or eq(self.lower_bound(), rect.upper_bound())) \
-            and (self.right_bound() > rect.left_bound() \
-                 and self.left_bound() < rect.right_bound()):
+        if eq(up, down) and right > left:
 
             POI = [0,0]
             POI[1] = self.upper_bound() if eq(self.upper_bound(), rect.lower_bound()) else self.lower_bound()
-            right = min(self.right_bound(), rect.right_bound())
-            left = max(self.left_bound(), rect.left_bound())
             POI[0] = (left + right)/2
 
-            return True, POI[self.longer_axis], (right - left)
+            return True, POI[self.longer_axis], touch_length
         return False, -1, 0
 
     def calculate_buckle_strength(self, y_bar: float, E: int = ELASTIC_MODULUS, poisson: float = POISSON):
@@ -177,6 +175,7 @@ class CrossSection:
                 if i == j:
                     continue
                 touched, pos, touch_length = i.is_touch(j)
+                touch_length = touch_length[i.longer_axis]
                 touch_range = [pos - touch_length/2, pos + touch_length/2]
                 if touched:
                     # record touch in the rectangle
@@ -233,7 +232,7 @@ class CrossSection:
             for j in down:
                 # only counts as width of glue if there is a matboard above AND below
                 _, _, length = i.is_touch(j)
-                ans += length
+                ans += max(length)
 
         return ans
 

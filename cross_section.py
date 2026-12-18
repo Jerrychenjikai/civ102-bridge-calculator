@@ -67,7 +67,7 @@ class Rectangle:
             POI[0] = (left + right)/2
 
             return True, POI[self.longer_axis], touch_length
-        return False, -1, 0
+        return False, -1, (0,0)
 
     def calculate_buckle_strength(self, y_bar: float, E: int = ELASTIC_MODULUS, poisson: float = POISSON):
         def buckling_formula(k: float, width: float, E: int = E, poisson: float = poisson):
